@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>쌓임판</title>
+<!--
+  쌓임판 — 교보 sam 7.8(안드로이드 8.1, 흑백 전자잉크)에 띄우는 한 장.
+  모닝페이지·가야금·종이책을 한 날마다 돌 하나씩 쌓는다. 안 한 날은 세지 않는다.
+  옛 브라우저를 위해 ES5만 쓴다(let·const·화살표·백틱 없음). 움직임·회색 그라데이션 없음.
+  이 파일은 묶기.py 가 만든다. 고칠 때는 틀.html 을 고치고 묶기.py 를 다시 돌린다.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; color: #000; }
+  body {
+    font-family: "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", sans-serif;
+    padding: 3vw 4.5vw 2vw;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+  }
+  /* 맨 위 한 줄: 날짜 · 시계 · 날씨 */
+  .top { display: flex; align-items: flex-end; justify-content: space-between;
+         border-bottom: 2px solid #000; padding-bottom: 1.6vw; }
+  .date { font-size: 3.2vw; }
+  .clock { font-size: 8vw; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+  .wx { text-align: right; font-size: 3vw; line-height: 1.45; }
+  .wx b { font-size: 4.6vw; }
+  .umb { display: inline-block; border: 2px solid #000; border-radius: 1.2vw;
+         padding: 0 1.4vw; margin-top: 0.6vw; font-weight: 700; }
+
+  h1 { font-size: 4.6vw; margin: 2.6vw 0 0.3vw; }
+  .sub { font-size: 2.8vw; }
+
+  /* 한 줄 한 가지 */
+  .row { border: 2px solid #000; border-radius: 2vw; padding: 1.6vw 2.6vw; margin-top: 1.8vw; }
+  .rowhead { display: flex; align-items: baseline; justify-content: space-between; }
+  .name { font-size: 4.2vw; font-weight: 700; }
+  .count { font-size: 3.2vw; }
+  .count b { font-size: 5vw; }
+  .pile { margin: 1.4vw 0 0.8vw; min-height: 5.8vw; }
+  .stone { display: inline-block; width: 5.2vw; height: 5.2vw; margin: 0 0.6vw 0.6vw 0;
+           background: #000; color: #fff; border-radius: 1.4vw;
+           font-size: 2.6vw; line-height: 5.2vw; text-align: center; font-weight: 700; }
+  .stone.today { background: #fff; color: #000; border: 0.6vw solid #000; line-height: 4vw; }
+  .empty { font-size: 3vw; line-height: 5.2vw; }
+  .btns { display: flex; }
+  .btn { flex: 1; border: 2px solid #000; border-radius: 1.6vw; background: #fff;
+         font-size: 3.4vw; padding: 1.5vw 0; text-align: center; margin-right: 2vw; }
+  .btn:last-child { margin-right: 0; }
+  .btn.on { background: #000; color: #fff; font-weight: 700; }
+  .btn.small { flex: 0 0 30%; font-size: 3vw; }
+
+  .foot { margin-top: 2.4vw; font-size: 2.7vw; line-height: 1.6; }
+  .foot .line { border-top: 1px solid #000; padding-top: 1.2vw; }
+  .warn { font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <div class="date" id="date">&nbsp;</div>
+    <div class="clock" id="clock">&nbsp;</div>
+  </div>
+  <div class="wx" id="wx">날씨 불러오는 중</div>
+</div>
+
+<h1 id="title">이번 달의 쌓임</h1>
+
+<div id="rows"></div>
+
+<div class="foot">
+  <div class="line" id="past">&nbsp;</div>
+  <div id="note">&nbsp;</div>
+</div>
+
+<script>
+/* ---------- 설정 ---------- */
+var PLACE = { name: "창원", lat: 35.228, lon: 128.6811 };
+var MORNING = ["2025-07-08", "2025-07-09", "2025-07-10", "2025-07-14", "2025-07-15", "2025-07-17", "2025-07-21", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03", "2026-07-04", "2026-07-05", "2026-07-06", "2026-07-07", "2026-07-09", "2026-07-10", "2026-07-11", "2026-07-12", "2026-07-13", "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17", "2026-07-18", "2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24", "2026-07-25", "2026-07-26", "2026-07-27", "2026-07-28", "2026-07-29", "2026-07-30", "2026-07-31", "2026-08-01", "2026-08-02", "2026-08-03", "2026-08-04", "2026-08-05", "2026-08-06", "2026-08-07", "2026-08-08", "2026-08-09", "2026-08-10", "2026-08-11", "2026-08-12", "2026-08-14", "2026-08-15", "2026-08-16", "2026-08-25", "2026-08-26", "2026-09-02", "2026-09-03", "2026-09-20", "2026-09-28", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-06", "2026-10-09", "2026-10-22", "2026-10-23", "2026-10-25", "2026-10-27", "2026-10-28", "2026-10-29", "2026-12-07", "2026-12-08", "2026-12-14", "2026-12-15"];          /* 냠냠으로 들어온 모닝페이지 날짜들 (묶기.py가 넣음) */
+var BUILT = "12월 15일";
+var KEY = 'ssaim-v1';               /* 이 기기 안에만 저장 */
+
+var ITEMS = [
+  { id: 'morning', name: '모닝페이지', verb: '썼어요' },
+  { id: 'gayageum', name: '가야금', verb: '잡았어요' },
+  { id: 'book', name: '종이책', verb: '읽었어요' }
+];
+var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+
+/* ---------- 저장 ---------- */
+var canStore = true;
+function load() {
+  try {
+    var s = window.localStorage.getItem(KEY);
+    return s ? JSON.parse(s) : { morning: [], gayageum: [], book: [] };
+  } catch (e) { canStore = false; return { morning: [], gayageum: [], book: [] }; }
+}
+function save(d) {
+  try { window.localStorage.setItem(KEY, JSON.stringify(d)); }
+  catch (e) { canStore = false; }
+}
+var data = load();
+if (!data.morning) data.morning = [];
+if (!data.gayageum) data.gayageum = [];
+if (!data.book) data.book = [];
+
+/* ---------- 날짜 ---------- */
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function today() { return ymd(new Date()); }
+function yesterday() { var d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); }
+
+function has(list, day) { for (var i = 0; i < list.length; i++) if (list[i] === day) return true; return false; }
+
+/* 한 가지의 모든 날 = 이 기기에서 누른 날 + (모닝페이지면) 냠냠 날 */
+function daysOf(id) {
+  var seen = {}, out = [], i, src = data[id].slice();
+  if (id === 'morning') src = src.concat(MORNING);
+  for (i = 0; i < src.length; i++) if (!seen[src[i]]) { seen[src[i]] = 1; out.push(src[i]); }
+  out.sort();
+  return out;
+}
+
+function toggle(id, day) {
+  var list = data[id], i, idx = -1;
+  for (i = 0; i < list.length; i++) if (list[i] === day) idx = i;
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(day);
+  save(data);
+  drawRows();
+}
+
+/* ---------- 그리기 ---------- */
+function drawClock() {
+  var d = new Date(), h = d.getHours(), ap = h < 12 ? '오전' : '오후', h12 = h % 12 === 0 ? 12 : h % 12;
+  document.getElementById('date').innerHTML =
+    (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WEEK[d.getDay()] + '요일 · ' + ap;
+  document.getElementById('clock').innerHTML = h12 + ':' + pad(d.getMinutes());
+}
+
+function drawRows() {
+  var t = today(), y = yesterday(), ym = t.slice(0, 7), html = '', i, j;
+  var now = new Date();
+  document.getElementById('title').innerHTML = (now.getMonth() + 1) + '월의 쌓임';
+
+  for (i = 0; i < ITEMS.length; i++) {
+    var it = ITEMS[i], all = daysOf(it.id), month = [];
+    for (j = 0; j < all.length; j++) if (all[j].slice(0, 7) === ym) month.push(all[j]);
+
+    var stones = '';
+    for (j = 0; j < month.length; j++) {
+      var dd = parseInt(month[j].slice(8, 10), 10);
+      stones += '<span class="stone' + (month[j] === t ? ' today' : '') + '">' + dd + '</span>';
+    }
+    if (!stones) stones = '<span class="empty">이번 달 첫 돌을 기다리는 중</span>';
+
+    var onT = has(all, t), onY = has(all, y);
+    /* 모닝페이지의 냠냠 날은 여기서 지울 수 없다 — 누른 날만 지운다 */
+    var lockT = it.id === 'morning' && has(MORNING, t);
+    var lockY = it.id === 'morning' && has(MORNING, y);
+
+    html += '<div class="row">'
+      + '<div class="rowhead"><span class="name">' + it.name + '</span>'
+      + '<span class="count">이번 달 <b>' + month.length + '</b>번 · 모두 ' + all.length + '번</span></div>'
+      + '<div class="pile">' + stones + '</div>'
+      + '<div class="btns">'
+      + '<div class="btn' + (onT ? ' on' : '') + '" data-id="' + it.id + '" data-day="' + t + '" data-lock="' + (lockT ? 1 : 0) + '">'
+      + (onT ? '오늘 ' + it.verb + ' ✓' : '오늘 ' + it.verb) + '</div>'
+      + '<div class="btn small' + (onY ? ' on' : '') + '" data-id="' + it.id + '" data-day="' + y + '" data-lock="' + (lockY ? 1 : 0) + '">'
+      + (onY ? '어제도 ✓' : '어제도') + '</div>'
+      + '</div></div>';
+  }
+  document.getElementById('rows').innerHTML = html;
+  drawPast();
+}
+
+function drawPast() {
+  var now = new Date(), prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  var pm = ymd(prev).slice(0, 7), parts = [], total = 0, i, j;
+  for (i = 0; i < ITEMS.length; i++) {
+    var all = daysOf(ITEMS[i].id), n = 0;
+    for (j = 0; j < all.length; j++) if (all[j].slice(0, 7) === pm) n++;
+    parts.push(ITEMS[i].name + ' ' + n); total += n;
+  }
+  /* 지난달이 모두 0이면 줄을 비운다 — 빈 것을 세지 않는다 */
+  document.getElementById('past').innerHTML = total
+    ? (prev.getMonth() + 1) + '월에 쌓인 것 — ' + parts.join(' · ')
+    : '한 날마다 돌 하나 · 테두리만 있는 돌이 오늘';
+  document.getElementById('note').innerHTML = canStore
+    ? '누른 기록은 이 기기에 남아요 · 모닝페이지는 ' + BUILT + ' 냠냠까지 들어 있어요'
+    : '<span class="warn">이 브라우저는 누른 기록을 저장하지 못해요 — 앨리에게 알려 주세요</span>';
+}
+
+/* 누르기: 한 번에 하나만 받는다 */
+document.getElementById('rows').onclick = function (e) {
+  var el = e.target || e.srcElement;
+  while (el && el !== this && !(el.getAttribute && el.getAttribute('data-id'))) el = el.parentNode;
+  if (!el || el === this) return;
+  var id = el.getAttribute('data-id'), day = el.getAttribute('data-day');
+  if (el.getAttribute('data-lock') === '1') {
+    document.getElementById('note').innerHTML = '이 날 모닝페이지는 냠냠으로 들어와 있어요';
+    return;
+  }
+  toggle(id, day);
+};
+
+/* ---------- 날씨 (Open-Meteo, 열쇠 없음) ---------- */
+var WX = { 0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림', 45: '안개', 48: '안개',
+  51: '이슬비', 53: '이슬비', 55: '이슬비', 61: '비', 63: '비', 65: '큰비', 66: '진눈깨비', 67: '진눈깨비',
+  71: '눈', 73: '눈', 75: '큰눈', 77: '눈', 80: '소나기', 81: '소나기', 82: '센 소나기',
+  85: '눈', 86: '눈', 95: '뇌우', 96: '뇌우', 99: '뇌우' };
+
+function drawWx() {
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + PLACE.lat + '&longitude=' + PLACE.lon
+    + '&current=temperature_2m,weather_code'
+    + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+    + '&timezone=Asia%2FSeoul&forecast_days=1';
+  var x = new XMLHttpRequest();
+  x.open('GET', url, true);
+  x.timeout = 15000;
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    if (x.status !== 200) { document.getElementById('wx').innerHTML = PLACE.name + '<br>날씨를 못 불러왔어요'; return; }
+    try {
+      var r = JSON.parse(x.responseText), c = r.current, dl = r.daily;
+      var rain = dl.precipitation_probability_max[0];
+      document.getElementById('wx').innerHTML =
+        PLACE.name + ' · ' + (WX[c.weather_code] || '') + '<br>'
+        + '<b>' + Math.round(c.temperature_2m) + '°</b> '
+        + Math.round(dl.temperature_2m_min[0]) + '° / ' + Math.round(dl.temperature_2m_max[0]) + '°'
+        + (rain >= 50 ? '<br><span class="umb">우산 챙기기 ' + rain + '%</span>' : '<br>비 ' + rain + '%');
+    } catch (e) { document.getElementById('wx').innerHTML = PLACE.name + '<br>날씨를 못 읽었어요'; }
+  };
+  x.send();
+}
+
+/* ---------- 시작과 갱신 ---------- */
+var lastDay = today();
+drawClock(); drawRows(); drawWx();
+/* 시계는 분이 바뀔 때만 다시 그린다(전자잉크 깜빡임 줄이기) */
+setInterval(function () {
+  drawClock();
+  if (today() !== lastDay) { lastDay = today(); drawRows(); }   /* 자정 넘으면 오늘 칸 옮기기 */
+}, 60000 - (new Date().getSeconds() * 1000));
+setInterval(drawWx, 30 * 60000);
+</script>
+</body>
+</html>
